@@ -1,37 +1,51 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function businessPath(bid) { return /databases/$(database)/documents/businesses/$(bid); }
-    function isOwner(bid) {
-      return signedIn() && get(businessPath(bid)).data.ownerUid == request.auth.uid;
+    function signedIn() {
+      return request.auth != null;
     }
-    function isMember(bid) {
-      return signedIn() && exists(/databases/$(database)/documents/businesses/$(bid)/members/$(request.auth.uid));
+    function isOwner(businessId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid;
     }
-    match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+    function isMember(businessId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid));
     }
-    match /businesses/{bid} {
+
+    match /users/{userId} {
+      allow read, create, update: if signedIn() && request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    match /businesses/{businessId} {
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow read: if isMember(bid);
-      allow update, delete: if isOwner(bid);
-      match /members/{uid} {
-        allow read: if isOwner(bid) || (signedIn() && request.auth.uid == uid && isMember(bid));
-        allow create: if signedIn() && request.auth.uid == uid && (
-          (request.resource.data.role == 'owner' && isOwner(bid)) ||
-          (request.resource.data.role == 'staff' &&
-           exists(/databases/$(database)/documents/businesses/$(bid)/invitations/$(request.auth.token.email)) &&
-           get(/databases/$(database)/documents/businesses/$(bid)/invitations/$(request.auth.token.email)).data.email == request.auth.token.email)
+      allow read: if isMember(businessId);
+      allow update, delete: if isOwner(businessId);
+
+      match /members/{userId} {
+        allow read: if isOwner(businessId)
+          || (signedIn() && request.auth.uid == userId && isMember(businessId));
+        allow create: if signedIn() && request.auth.uid == userId && (
+          (request.resource.data.role == 'owner' && isOwner(businessId))
+          || (request.resource.data.role == 'staff'
+            && exists(/databases/$(database)/documents/businesses/$(businessId)/invitations/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/businesses/$(businessId)/invitations/$(request.auth.token.email)).data.email == request.auth.token.email)
         );
-        allow update, delete: if isOwner(bid);
+        allow update, delete: if isOwner(businessId);
       }
+
       match /invitations/{email} {
-        allow read: if signedIn() && request.auth.token.email == email;
-        allow create, update, delete: if isOwner(bid);
+        allow read: if isOwner(businessId)
+          || (signedIn() && email == request.auth.token.email
+            && resource.data.email == request.auth.token.email);
+        allow create, update, delete: if isOwner(businessId);
       }
-      match /appData/{docId} {
-        allow read, write: if isMember(bid) && docId == 'records';
+
+      match /appData/{documentId} {
+        allow read: if isMember(businessId);
+        allow create, update: if isMember(businessId);
+        allow delete: if isOwner(businessId);
       }
     }
   }
