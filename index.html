@@ -8,6 +8,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Laundry Shop Manager</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172b3a;background:#f3f7fa;--blue:#176c91;--line:#dce6ec}
 *{box-sizing:border-box}body{margin:0}header{background:var(--blue);color:white;padding:18px 16px 14px;position:sticky;top:0;z-index:2}
@@ -37,10 +40,15 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;p
 </head>
 <body>
 <header class="row"><div><h1>🧺 Laundry Shop Manager</h1><p>Daily budget • Sales • Expenses • Inventory</p></div><button id="installBtn">Install app</button></header>
-<nav>
+<section id="accountPanel" style="background:#fff;padding:14px;border-bottom:1px solid #dce6ec">
+<div id="signedOut"><b>Connect your business account</b><p class="muted">Sign in with Google to create or join a business workspace and sync records across devices.</p><button class="primary" id="googleSignIn">Continue with Google</button><p class="muted" id="authMessage"></p></div>
+<div id="businessSetup" style="display:none"><b id="welcomeText">Welcome</b><p class="muted">Create a new business or join using an invitation from its owner.</p><label>Business name (for a new workspace)</label><input id="businessName" placeholder="e.g. Mitchiko Laundry Shop"><button class="primary" id="createBusiness">Create my business</button><hr><label>Business ID (for invited staff)</label><input id="joinBusinessId" placeholder="Enter business ID"><button class="action" id="joinBusiness" style="width:100%;margin-top:8px">Join invited business</button><p class="muted" id="setupMessage"></p></div>
+<div id="signedIn" style="display:none"><div class="row"><div><b id="accountName"></b><div class="small" id="businessLabel"></div><div class="small" id="syncStatus">Connecting…</div></div><button class="action" id="switchBusiness">Switch business</button><button class="action" id="signOut">Sign out</button></div><div id="ownerTools" style="display:none;margin-top:12px"><label>Invite staff by Google account email</label><div class="row"><input id="inviteEmail" type="email" placeholder="staff@gmail.com"><button class="action" id="sendInvite">Create invitation</button></div><p class="small" id="inviteMessage">Share the business ID with the invited staff member.</p><label>Business ID</label><input id="currentBusinessId" readonly></div></div>
+</section>
+<nav id="appNav" style="display:none">
 <button class="active" data-tab="dashboard">Dashboard</button><button data-tab="sales">Sales</button><button data-tab="expenses">Expenses</button><button data-tab="products">Products</button><button data-tab="reports">Reports</button>
 </nav>
-<main>
+<main id="appMain" style="display:none">
 <section id="dashboard" class="view active">
 <div class="card"><div class="row"><h2>Business overview</h2><span class="small" id="todayLabel"></span></div><label>Business date</label><input id="dashDate" type="date">
 <div class="grid" style="margin-top:14px"><div><div class="muted">Daily sales</div><div class="stat" id="dSales">₱0.00</div></div><div><div class="muted">Daily expenses</div><div class="stat" id="dExpenses">₱0.00</div></div><div><div class="muted">Estimated profit</div><div class="stat positive" id="dProfit">₱0.00</div></div><div><div class="muted">Budget remaining</div><div class="stat" id="dRemaining">₱0.00</div></div></div>
@@ -68,13 +76,41 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;p
 <div class="card"><h3>Backup & data safety</h3><p class="notice">Your records are saved on this device in this browser. Export a backup regularly. This starter app does not yet have Google sign-in or cloud syncing.</p><div class="row"><button class="action" id="backup">Export backup</button><button class="action" id="restore">Import backup</button></div><input type="file" id="backupFile" accept=".json,application/json" hidden><p class="muted" id="backupMsg"></p></div>
 </main>
 <script>
+// Firebase web configuration for this project. Web config values identify the project; security is enforced by Firestore Rules.
+const firebaseConfig = {
+  apiKey: "AIzaSyCzBuJQtEgWunO7sQ7usZcUUJ47Ehy3LRw",
+  authDomain: "laundry-shop-manager.firebaseapp.com",
+  projectId: "laundry-shop-manager",
+  storageBucket: "laundry-shop-manager.firebasestorage.app",
+  messagingSenderId: "114669498322",
+  appId: "1:114669498322:web:93a9f6ab5e9e4095d6e20b",
+  measurementId: "G-TCXTJQKDN0"
+};
+firebase.initializeApp(firebaseConfig);
+const fbAuth=firebase.auth(), fbDb=firebase.firestore();
+let currentUser=null, currentBusiness=null, currentRole=null, cloudTimer=null, applyingCloud=false;
+const $top=id=>document.getElementById(id);
+function showAccount(which){['signedOut','businessSetup','signedIn'].forEach(id=>$top(id).style.display=id===which?'block':'none');$top('appNav').style.display=which==='signedIn'?'flex':'none';$top('appMain').style.display=which==='signedIn'?'block':'none'}
+function status(t){$top('syncStatus').textContent=t}
+$top('googleSignIn').onclick=async()=>{try{$top('authMessage').textContent='Opening Google sign-in…';const provider=new firebase.auth.GoogleAuthProvider();await fbAuth.signInWithPopup(provider)}catch(e){$top('authMessage').textContent=e.message}}
+$top('signOut').onclick=()=>fbAuth.signOut();
+$top('switchBusiness').onclick=()=>{currentBusiness=null;currentRole=null;showAccount('businessSetup')};
+$top('createBusiness').onclick=async()=>{const name=$top('businessName').value.trim();if(!name)return $top('setupMessage').textContent='Enter your business name.';try{const ref=fbDb.collection('businesses').doc();await ref.set({name,ownerUid:currentUser.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp()});await ref.collection('members').doc(currentUser.uid).set({uid:currentUser.uid,email:currentUser.email,displayName:currentUser.displayName,role:'owner',joinedAt:firebase.firestore.FieldValue.serverTimestamp()});await fbDb.collection('users').doc(currentUser.uid).set({businessId:ref.id});await openBusiness(ref.id,'owner')}catch(e){$top('setupMessage').textContent='Could not create workspace: '+e.message}};
+$top('joinBusiness').onclick=async()=>{const bid=$top('joinBusinessId').value.trim();if(!bid)return $top('setupMessage').textContent='Enter the business ID supplied by the owner.';try{const inv=await fbDb.collection('businesses').doc(bid).collection('invitations').doc(currentUser.email.toLowerCase()).get();if(!inv.exists)return $top('setupMessage').textContent='No invitation found for this Google account. Ask the owner to invite your exact email.';await fbDb.collection('businesses').doc(bid).collection('members').doc(currentUser.uid).set({uid:currentUser.uid,email:currentUser.email,displayName:currentUser.displayName,role:'staff',joinedAt:firebase.firestore.FieldValue.serverTimestamp()});await fbDb.collection('users').doc(currentUser.uid).set({businessId:bid});await openBusiness(bid,'staff')}catch(e){$top('setupMessage').textContent='Could not join: '+e.message}};
+$top('sendInvite').onclick=async()=>{const email=$top('inviteEmail').value.trim().toLowerCase();if(!email||!email.includes('@'))return $top('inviteMessage').textContent='Enter a valid email.';try{await fbDb.collection('businesses').doc(currentBusiness).collection('invitations').doc(email).set({email,createdBy:currentUser.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp()});$top('inviteMessage').textContent='Invitation created. Share this business ID with '+email+': '+currentBusiness}catch(e){$top('inviteMessage').textContent='Invite failed: '+e.message}};
+async function openBusiness(id,role){currentBusiness=id;currentRole=role;const b=await fbDb.collection('businesses').doc(id).get();$top('businessLabel').textContent=(b.data()?.name||'Business')+' • '+role;$top('currentBusinessId').value=id;$top('ownerTools').style.display=role==='owner'?'block':'none';$top('accountName').textContent=currentUser.displayName||currentUser.email;showAccount('signedIn');status('Loading cloud records…');const ref=fbDb.collection('businesses').doc(id).collection('appData').doc('records');const snap=await ref.get();if(snap.exists){const cloud=snap.data().records;if(cloud&&window.applyCloudRecords)window.applyCloudRecords(cloud)}else{const local=JSON.parse(localStorage.getItem('laundry-manager-pwa-v1')||'{"budgets":{},"products":[],"sales":[],"expenses":[]}');await ref.set({records:local,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid})}ref.onSnapshot(s=>{if(s.exists&&window.applyCloudRecords){const d=s.data();if(d.updatedBy!==currentUser.uid)window.applyCloudRecords(d.records)}status('Cloud sync is active')},e=>status('Sync error: '+e.message));}
+fbAuth.onAuthStateChanged(async user=>{currentUser=user;if(!user){currentBusiness=null;showAccount('signedOut');return}$top('welcomeText').textContent='Signed in as '+(user.displayName||user.email);$top('authMessage').textContent='';try{const profile=await fbDb.collection('users').doc(user.uid).get();if(profile.exists){const bid=profile.data().businessId;const member=await fbDb.collection('businesses').doc(bid).collection('members').doc(user.uid).get();if(member.exists){await openBusiness(bid,member.data().role);return}}showAccount('businessSetup')}catch(e){showAccount('businessSetup');$top('setupMessage').textContent='Choose create business or join invitation. '+e.message}});
+function pushCloudRecords(records){if(!currentBusiness||!currentUser||applyingCloud)return;clearTimeout(cloudTimer);status('Saving to cloud…');cloudTimer=setTimeout(async()=>{try{await fbDb.collection('businesses').doc(currentBusiness).collection('appData').doc('records').set({records,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid});status('All changes synced')}catch(e){status('Cloud save failed: '+e.message)}},650)}
+</script>
+<script>
 (()=>{
 const $=id=>document.getElementById(id), KEY='laundry-manager-pwa-v1';
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const blank=()=>({budgets:{},products:[],sales:[],expenses:[]});
 let db=blank(),editId=null,photoData='';
 try{db={...blank(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){alert('Storage is full. Export a backup or use a smaller product photo.');return false}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));if(window.pushCloudRecords)pushCloudRecords(db);return true}catch(e){alert('Storage is full. Export a backup or use a smaller product photo.');return false}};
+window.applyCloudRecords=(records)=>{if(!records)return;applyingCloud=true;db={...blank(),...records};try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}dash();salesRender();expenseRender();productRender();report();applyingCloud=false};
 const money=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);

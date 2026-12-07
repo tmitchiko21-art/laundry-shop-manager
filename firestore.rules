@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function businessPath(bid) { return /databases/$(database)/documents/businesses/$(bid); }
+    function isOwner(bid) {
+      return signedIn() && get(businessPath(bid)).data.ownerUid == request.auth.uid;
+    }
+    function isMember(bid) {
+      return signedIn() && exists(/databases/$(database)/documents/businesses/$(bid)/members/$(request.auth.uid));
+    }
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+    match /businesses/{bid} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isMember(bid);
+      allow update, delete: if isOwner(bid);
+      match /members/{uid} {
+        allow read: if isOwner(bid) || (signedIn() && request.auth.uid == uid && isMember(bid));
+        allow create: if signedIn() && request.auth.uid == uid && (
+          (request.resource.data.role == 'owner' && isOwner(bid)) ||
+          (request.resource.data.role == 'staff' &&
+           exists(/databases/$(database)/documents/businesses/$(bid)/invitations/$(request.auth.token.email)) &&
+           get(/databases/$(database)/documents/businesses/$(bid)/invitations/$(request.auth.token.email)).data.email == request.auth.token.email)
+        );
+        allow update, delete: if isOwner(bid);
+      }
+      match /invitations/{email} {
+        allow read: if signedIn() && request.auth.token.email == email;
+        allow create, update, delete: if isOwner(bid);
+      }
+      match /appData/{docId} {
+        allow read, write: if isMember(bid) && docId == 'records';
+      }
+    }
+  }
+}
