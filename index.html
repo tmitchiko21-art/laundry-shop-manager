@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#176c91">
+<meta name="description" content="Laundry Shop Manager: track daily sales, expenses, budget and inventory.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Laundry Shop Manager</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172b3a;background:#f3f7fa;--blue:#176c91;--line:#dce6ec}
+*{box-sizing:border-box}body{margin:0}header{background:var(--blue);color:white;padding:18px 16px 14px;position:sticky;top:0;z-index:2}
+h1{font-size:21px;margin:0}header p{margin:4px 0 0;font-size:12px;opacity:.85}
+nav{display:flex;overflow:auto;gap:7px;padding:10px;background:white;position:sticky;top:65px;z-index:2;border-bottom:1px solid var(--line)}
+nav button{white-space:nowrap;border:1px solid var(--line);background:#f6fafc;padding:9px 12px;border-radius:20px;color:#234;font-weight:650}
+nav button.active,.primary{background:var(--blue);color:white;border-color:var(--blue)}
+main{max-width:850px;margin:auto;padding:14px}.view{display:none}.view.active{display:block}
+.card{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #15384b08}
+h2{font-size:18px;margin:2px 0 12px}h3{font-size:15px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{font-size:23px;font-weight:750;overflow-wrap:anywhere}.muted{color:#687d89;font-size:12px}.positive{color:#16845b}.negative{color:#c34e4e}
+label{display:block;font-size:12px;color:#607482;margin:9px 0 5px}
+input,select{width:100%;padding:11px;border:1px solid #cbd9e1;border-radius:9px;background:#fff;font:inherit;min-width:0}
+button{font:inherit;cursor:pointer}.action{padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:white;color:#244;font-weight:650}
+.primary{border:0;border-radius:9px;padding:12px 14px;font-weight:700;width:100%;margin-top:10px}
+.row{display:flex;gap:9px;align-items:center}.row>*{flex:1;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:9px 5px;border-bottom:1px solid var(--line);vertical-align:top}th{color:#71838e}
+.product{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.product img{width:62px;height:62px;object-fit:cover;border-radius:9px;background:#edf3f6}
+.product-info{flex:1;min-width:0}.product-info strong{display:block;overflow-wrap:anywhere}
+.small{font-size:11px;color:#71838e}.danger{color:#bd4545}.photo-preview{width:90px;height:90px;object-fit:cover;border-radius:10px;display:none;margin:8px auto}
+.notice{background:#edf6fa;padding:10px;border-radius:9px;color:#31576b;font-size:12px;line-height:1.5}
+#installBtn{display:none;background:#fff;color:var(--blue);border:0;border-radius:8px;padding:8px 11px;font-weight:700}
+@media(min-width:650px){main{padding:22px}.grid.four{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header class="row"><div><h1>🧺 Laundry Shop Manager</h1><p>Daily budget • Sales • Expenses • Inventory</p></div><button id="installBtn">Install app</button></header>
+<nav>
+<button class="active" data-tab="dashboard">Dashboard</button><button data-tab="sales">Sales</button><button data-tab="expenses">Expenses</button><button data-tab="products">Products</button><button data-tab="reports">Reports</button>
+</nav>
+<main>
+<section id="dashboard" class="view active">
+<div class="card"><div class="row"><h2>Business overview</h2><span class="small" id="todayLabel"></span></div><label>Business date</label><input id="dashDate" type="date">
+<div class="grid" style="margin-top:14px"><div><div class="muted">Daily sales</div><div class="stat" id="dSales">₱0.00</div></div><div><div class="muted">Daily expenses</div><div class="stat" id="dExpenses">₱0.00</div></div><div><div class="muted">Estimated profit</div><div class="stat positive" id="dProfit">₱0.00</div></div><div><div class="muted">Budget remaining</div><div class="stat" id="dRemaining">₱0.00</div></div></div>
+</div>
+<div class="card"><h3>Daily spending budget</h3><label>Budget amount (₱)</label><input id="budgetInput" type="number" min="0" step=".01" placeholder="Enter daily budget"><button class="primary" id="saveBudget">Save budget</button><p class="muted" id="budgetStatus">Set your daily budget to begin.</p><div style="height:8px;background:#e8eef2;border-radius:9px;overflow:hidden"><div id="budgetBar" style="height:100%;width:0;background:#22966a"></div></div></div>
+<div class="grid"><button class="action" data-go="sales">＋ Record sale</button><button class="action" data-go="expenses">＋ Add expense</button><button class="action" data-go="products">＋ Add product</button><button class="action" data-go="reports">View reports</button></div>
+<div class="card" style="margin-top:12px"><h3>Today's activity</h3><div id="activity" class="muted">No activity recorded.</div></div>
+</section>
+<section id="sales" class="view">
+<div class="card"><h2>💰 Record a sale</h2><label>Date</label><input id="saleDate" type="date"><label>Product or service</label><select id="saleProduct"></select><div class="row"><div><label>Quantity / loads</label><input id="saleQty" type="number" min="1" step="1" value="1"></div><div><label>Price per unit (₱)</label><input id="salePrice" type="number" min="0" step=".01"></div></div><label>Payment method</label><select id="payment"><option>Cash</option><option>GCash</option><option>Bank Transfer</option><option>Other</option></select><label>Customer / order note (optional)</label><input id="saleNote" placeholder="Customer or order details"><div class="card"><span class="muted">Sale total</span><div class="stat" id="saleTotal">₱0.00</div></div><button class="primary" id="addSale">Save sale and deduct stock</button><p class="muted" id="saleMsg"></p></div>
+<div class="card"><h3>Sales history</h3><div style="overflow:auto"><table><thead><tr><th>Date / item</th><th>Qty</th><th>Total</th><th></th></tr></thead><tbody id="salesList"></tbody></table></div></div>
+</section>
+<section id="expenses" class="view">
+<div class="card"><h2>🧾 Add expense</h2><label>Date</label><input id="expDate" type="date"><label>Category</label><select id="expCategory"><option>Detergent</option><option>Fabric Conditioner</option><option>Bleach</option><option>Water Bill</option><option>Electricity Bill</option><option>Rent</option><option>Staff Salary</option><option>Machine Maintenance</option><option>Packaging / Plastic</option><option>Transportation</option><option>Other</option></select><label>Description</label><input id="expDescription" placeholder="What did you pay for?"><label>Amount (₱)</label><input id="expAmount" type="number" min=".01" step=".01" placeholder="0.00"><button class="primary" id="addExpense">Save expense</button><p class="muted" id="expMsg"></p></div>
+<div class="card"><h3>Expense history</h3><div style="overflow:auto"><table><thead><tr><th>Date / details</th><th>Category</th><th>Amount</th><th></th></tr></thead><tbody id="expenseList"></tbody></table></div></div>
+</section>
+<section id="products" class="view">
+<div class="card"><h2>📦 Product inventory</h2><label>Product photo</label><input id="photo" type="file" accept="image/*"><img id="preview" class="photo-preview" alt="Product preview"><label>Product name</label><input id="pName" placeholder="e.g. Laundry detergent"><div class="row"><div><label>Buying cost (₱)</label><input id="pCost" type="number" min="0" step=".01"></div><div><label>Selling price (₱)</label><input id="pPrice" type="number" min="0" step=".01"></div></div><div class="row"><div><label>Stock quantity</label><input id="pStock" type="number" min="0" step="1"></div><div><label>Low-stock alert</label><input id="pAlert" type="number" min="0" step="1" value="5"></div></div><label>Expiration date (optional)</label><input id="pExpiry" type="date"><label>Supplier (optional)</label><input id="pSupplier" placeholder="Supplier name"><button class="primary" id="saveProduct">Save product</button><button class="action" id="cancelEdit" style="display:none;width:100%;margin-top:8px">Cancel edit</button><p class="muted" id="productMsg"></p></div>
+<div class="card"><h3>My products <span class="small" id="productCount"></span></h3><div id="productList" class="muted">No products yet.</div></div>
+</section>
+<section id="reports" class="view">
+<div class="card"><h2>📊 Monthly report</h2><label>Choose month</label><input id="reportMonth" type="month"><button class="primary" id="generateReport">Generate report</button><div class="grid" style="margin-top:15px"><div><div class="muted">Total sales</div><div class="stat" id="rSales">₱0.00</div></div><div><div class="muted">Expenses</div><div class="stat" id="rExpenses">₱0.00</div></div><div><div class="muted">Cost of products sold</div><div class="stat" id="rCost">₱0.00</div></div><div><div class="muted">Estimated profit</div><div class="stat positive" id="rProfit">₱0.00</div></div></div><p class="muted" id="rDays"></p></div>
+<div class="card"><h3>Daily breakdown</h3><div id="dailyBreakdown" class="muted">Generate a report.</div></div><button class="primary" id="downloadCsv">Download monthly CSV</button>
+</section>
+<div class="card"><h3>Backup & data safety</h3><p class="notice">Your records are saved on this device in this browser. Export a backup regularly. This starter app does not yet have Google sign-in or cloud syncing.</p><div class="row"><button class="action" id="backup">Export backup</button><button class="action" id="restore">Import backup</button></div><input type="file" id="backupFile" accept=".json,application/json" hidden><p class="muted" id="backupMsg"></p></div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), KEY='laundry-manager-pwa-v1';
+const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const blank=()=>({budgets:{},products:[],sales:[],expenses:[]});
+let db=blank(),editId=null,photoData='';
+try{db={...blank(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){alert('Storage is full. Export a backup or use a smaller product photo.');return false}};
+const money=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rev=d=>sum(db.sales.filter(x=>x.date===d),x=>x.total), exp=d=>sum(db.expenses.filter(x=>x.date===d),x=>x.amount), cost=d=>sum(db.sales.filter(x=>x.date===d),x=>x.cost), profit=d=>rev(d)-exp(d)-cost(d);
+function go(t){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t==='dashboard')dash();if(t==='sales')salesRender();if(t==='expenses')expenseRender();if(t==='products')productRender();if(t==='reports')report()}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('dashDate').value=$('saleDate').value=$('expDate').value=today();$('reportMonth').value=today().slice(0,7);
+function dash(){let d=$('dashDate').value||today(),b=Number(db.budgets[d]||0),e=exp(d),p=profit(d);$('todayLabel').textContent=d;$('dSales').textContent=money(rev(d));$('dExpenses').textContent=money(e);$('dProfit').textContent=money(p);$('dProfit').className='stat '+(p<0?'negative':'positive');$('dRemaining').textContent=money(b-e);$('dRemaining').className='stat '+(b-e<0?'negative':'');$('budgetInput').value=db.budgets[d]??'';let pct=b?e/b*100:0;$('budgetBar').style.width=Math.min(100,pct)+'%';$('budgetBar').style.background=pct>100?'#c34e4e':'#22966a';$('budgetStatus').textContent=!b?'Set a daily budget to begin.':pct>100?'Over budget by '+money(e-b):'Used '+pct.toFixed(1)+'% • Remaining '+money(b-e);let acts=[...db.sales.filter(x=>x.date===d).map(x=>['Sale',x.name,x.total]),...db.expenses.filter(x=>x.date===d).map(x=>['Expense',x.category+' – '+x.description,x.amount])];$('activity').innerHTML=acts.length?acts.map(x=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x[0])}</b><div class="small">${esc(x[1])}</div></div><b>${money(x[2])}</b></div>`).join(''):'No activity recorded.'}
+$('dashDate').onchange=dash;$('saveBudget').onclick=()=>{let d=$('dashDate').value,v=$('budgetInput').value;if(!d||v===''||!Number.isFinite(+v)||+v<0)return alert('Enter a valid budget.');db.budgets[d]=+v;save();dash()};
+function salesRender(){$('saleProduct').innerHTML='<option value="">Choose item or service</option>'+db.products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (stock ${p.stock})</option>`).join('')+'<option value="service">Laundry service (no stock)</option>';$('salesList').innerHTML=db.sales.slice().reverse().map(x=>`<tr><td>${esc(x.date)}<br>${esc(x.name)}</td><td>${x.qty}</td><td>${money(x.total)}</td><td><button class="action" data-delsale="${esc(x.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4">No sales yet.</td></tr>'}
+function saleTotal(){$('saleTotal').textContent=money((Number($('saleQty').value)||0)*(Number($('salePrice').value)||0))}
+$('saleProduct').onchange=()=>{let p=db.products.find(x=>x.id===$('saleProduct').value);if(p)$('salePrice').value=p.price;saleTotal()};$('saleQty').oninput=$('salePrice').oninput=saleTotal;
+$('addSale').onclick=()=>{let pid=$('saleProduct').value,p=db.products.find(x=>x.id===pid),q=Number($('saleQty').value),price=Number($('salePrice').value),d=$('saleDate').value;if(!d||!pid||!Number.isInteger(q)||q<1||!Number.isFinite(price)||price<0)return $('saleMsg').textContent='Complete all sale details.';if(p&&p.stock<q)return $('saleMsg').textContent='Not enough stock. Available: '+p.stock;if(p)p.stock-=q;db.sales.push({id:id(),date:d,name:p?p.name:'Laundry Service',productId:p?.id||null,qty:q,price,total:q*price,cost:p?p.cost*q:0,payment:$('payment').value,note:$('saleNote').value});save();$('saleMsg').textContent='Sale saved.';$('saleQty').value=1;$('saleNote').value='';salesRender();saleTotal()};
+$('salesList').onclick=e=>{let b=e.target.closest('[data-delsale]');if(!b)return;let x=db.sales.find(s=>s.id===b.dataset.delsale);if(!x||!confirm('Delete sale and restore stock?'))return;if(x.productId){let p=db.products.find(p=>p.id===x.productId);if(p)p.stock+=x.qty}db.sales=db.sales.filter(s=>s.id!==x.id);save();salesRender()};
+function expenseRender(){$('expenseList').innerHTML=db.expenses.slice().reverse().map(x=>`<tr><td>${esc(x.date)}<br>${esc(x.description)}</td><td>${esc(x.category)}</td><td>${money(x.amount)}</td><td><button class="action" data-delexp="${esc(x.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4">No expenses yet.</td></tr>'}
+$('addExpense').onclick=()=>{let a=Number($('expAmount').value),d=$('expDate').value;if(!d||!Number.isFinite(a)||a<=0)return $('expMsg').textContent='Enter a valid date and amount.';db.expenses.push({id:id(),date:d,category:$('expCategory').value,description:$('expDescription').value,amount:a});save();$('expAmount').value='';$('expDescription').value='';$('expMsg').textContent='Expense saved.';expenseRender()};
+$('expenseList').onclick=e=>{let b=e.target.closest('[data-delexp]');if(b&&confirm('Delete this expense?')){db.expenses=db.expenses.filter(x=>x.id!==b.dataset.delexp);save();expenseRender()}};
+function resetProduct(){editId=null;photoData='';$('pName').value=$('pCost').value=$('pPrice').value=$('pStock').value=$('pExpiry').value=$('pSupplier').value='';$('pAlert').value=5;$('photo').value='';$('preview').style.display='none';$('saveProduct').textContent='Save product';$('cancelEdit').style.display='none'}
+$('photo').onchange=()=>{let f=$('photo').files[0];if(!f)return;if(!f.type.startsWith('image/')||f.size>1000000){alert('Choose an image under 1 MB.');$('photo').value='';return}let r=new FileReader();r.onload=()=>{photoData=r.result;$('preview').src=photoData;$('preview').style.display='block'};r.readAsDataURL(f)};
+function productRender(){$('productCount').textContent='('+db.products.length+')';$('productList').innerHTML=db.products.map(p=>`<div class="product"><img src="${p.photo||''}" alt="" onerror="this.style.visibility='hidden'"><div class="product-info"><strong>${esc(p.name)}</strong><div class="small">Cost ${money(p.cost)} • Price ${money(p.price)}</div><div class="small ${p.stock<=p.alert?'negative':''}">Stock ${p.stock}${p.stock<=p.alert?' • LOW STOCK':''}</div><div class="small">${p.expiry?'Expiry '+esc(p.expiry):''} ${p.supplier?'• '+esc(p.supplier):''}</div></div><div><button class="action" data-edit="${esc(p.id)}">Edit</button><br><button class="action" data-delprod="${esc(p.id)}" style="margin-top:5px">Delete</button></div></div>`).join('')||'No products yet.'}
+$('saveProduct').onclick=()=>{let n=$('pName').value.trim(),c=Number($('pCost').value),pr=Number($('pPrice').value),s=Number($('pStock').value),al=Number($('pAlert').value);if(!n||$('pCost').value===''||$('pPrice').value===''||$('pStock').value===''||![c,pr,s,al].every(Number.isFinite)||c<0||pr<0||s<0||!Number.isInteger(s)||al<0)return $('productMsg').textContent='Complete required product fields.';let obj={name:n,cost:c,price:pr,stock:s,alert:al,expiry:$('pExpiry').value,supplier:$('pSupplier').value};if(editId){let p=db.products.find(x=>x.id===editId);Object.assign(p,obj);if(photoData)p.photo=photoData}else db.products.push({id:id(),...obj,photo:photoData});save();$('productMsg').textContent='Product saved.';resetProduct();productRender()};
+$('cancelEdit').onclick=resetProduct;
+$('productList').onclick=e=>{let b=e.target.closest('[data-edit],[data-delprod]');if(!b)return;let p=db.products.find(x=>x.id===(b.dataset.edit||b.dataset.delprod));if(!p)return;if(b.dataset.edit){editId=p.id;$('pName').value=p.name;$('pCost').value=p.cost;$('pPrice').value=p.price;$('pStock').value=p.stock;$('pAlert').value=p.alert;$('pExpiry').value=p.expiry||'';$('pSupplier').value=p.supplier||'';photoData='';if(p.photo){$('preview').src=p.photo;$('preview').style.display='block'}$('saveProduct').textContent='Update product';$('cancelEdit').style.display='block';window.scrollTo({top:0,behavior:'smooth'})}else{if(db.sales.some(s=>s.productId===p.id))return alert('Cannot delete a product with linked sales records.');if(confirm('Delete '+p.name+'?')){db.products=db.products.filter(x=>x.id!==p.id);save();productRender()}}};
+function report(){let m=$('reportMonth').value||today().slice(0,7),s=db.sales.filter(x=>x.date.startsWith(m)),e=db.expenses.filter(x=>x.date.startsWith(m)),r=sum(s,x=>x.total),ex=sum(e,x=>x.amount),co=sum(s,x=>x.cost),p=r-ex-co;$('rSales').textContent=money(r);$('rExpenses').textContent=money(ex);$('rCost').textContent=money(co);$('rProfit').textContent=money(p);$('rProfit').className='stat '+(p<0?'negative':'positive');let dates=[...new Set([...s.map(x=>x.date),...e.map(x=>x.date)])].sort().reverse();$('rDays').textContent=dates.length+' days with transactions';$('dailyBreakdown').innerHTML=dates.map(d=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${d}</span><span style="text-align:right">Sales ${money(rev(d))}<br><b>Profit ${money(profit(d))}</b></span></div>`).join('')||'No records for this month.'}
+$('generateReport').onclick=report;$('reportMonth').onchange=report;
+function dl(name,data,type){let u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+$('downloadCsv').onclick=()=>{let m=$('reportMonth').value,rows=[['Type','Date','Name/Category','Description','Quantity','Amount PHP','Cost PHP','Payment']];db.sales.filter(x=>x.date.startsWith(m)).forEach(x=>rows.push(['SALE',x.date,x.name,x.note,x.qty,x.total,x.cost,x.payment]));db.expenses.filter(x=>x.date.startsWith(m)).forEach(x=>rows.push(['EXPENSE',x.date,x.category,x.description,'',x.amount,'','']));Object.entries(db.budgets).filter(([d])=>d.startsWith(m)).forEach(([d,v])=>rows.push(['BUDGET',d,'Daily budget','', '',v,'','']));dl('laundry-report-'+m+'.csv','\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')};
+$('backup').onclick=()=>dl('laundry-backup-'+today()+'.json',JSON.stringify(db,null,2),'application/json');$('restore').onclick=()=>$('backupFile').click();$('backupFile').onchange=async()=>{try{let d=JSON.parse(await $('backupFile').files[0].text());if(!d||!Array.isArray(d.products)||!Array.isArray(d.sales)||!Array.isArray(d.expenses)||!d.budgets)throw Error();if(!confirm('Replace current records with this backup?'))return;db={...blank(),...d};save();dash();salesRender();expenseRender();productRender();report();$('backupMsg').textContent='Backup restored.'}catch(e){$('backupMsg').textContent='Invalid backup file.'}};
+dash();salesRender();expenseRender();productRender();report();saleTotal();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+let installEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;$('installBtn').style.display='block'});$('installBtn').onclick=async()=>{if(installEvent){installEvent.prompt();await installEvent.userChoice;installEvent=null;$('installBtn').style.display='none'}else alert('Open the browser menu and choose Add to Home screen or Install app.')};
+})();
+</script>
+</body></html>
